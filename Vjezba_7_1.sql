@@ -63,7 +63,7 @@ ORDER BY
 	(
 		SELECT * 
 		FROM Stavka AS s
-	WHERE s.ProizvodID =p.IDProizvod
+		WHERE s.ProizvodID =p.IDProizvod
 	)
 
 
@@ -165,23 +165,6 @@ INNER JOIN GRAD AS g ON ku.GradID = g.IDGrad
 WHERE g.Naziv = 'Frankfurt'
 ORDER BY BrojRacuna DESC
 
---DZ
-
---Vratite sve proizvode čija je cijena pet ili više puta veća od prosjeka.
-
---Vratite sve proizvode koji su prodavani, ali u količini manjoj od 5.
-
---Vratite sve proizvode koji nikad nisu prodani:
-	--Pomoću IN ili NOT IN
-	--Pomoću EXISTS ili NOT EXISTS
-	--Pomoću spajanja
-
---Vratite količinu zarađenog novca za svaku boju proizvoda.
-
---Vratite količinu zarađenog novca za svaku boju proizvoda, ali samo za one boje koje su zaradile više od 20.000.000.
-
---Vratiti sve proizvode koji imaju dodijeljenu potkategoriju i koji su prodani u količini većoj od 5000. Uz svaki proizvod vratiti prodanu količinu i naziv kategorije.
-
 --Upit u FROM dijelu je privremena tablica
 SELECT Podaci.PotkategorijaID, Podaci.Boja, Podaci.Kolicina
 FROM (
@@ -214,3 +197,97 @@ SELECT @NazivProizvoda
 PRINT @BojaProizvoda
 
 GO
+
+--DZ
+
+--Vratite sve proizvode čija je cijena pet ili više puta veća od prosjeka.
+SELECT *
+FROM Proizvod
+WHERE CijenaBezPDV >= 5 * 
+(
+	SELECT AVG(CijenaBezPDV)
+	FROM Proizvod
+)
+
+--Vratite sve proizvode koji su prodavani, ali u količini manjoj od 5.
+SELECT *
+FROM Proizvod AS pro
+WHERE
+(
+	SELECT SUM(st.Kolicina)
+	FROM Stavka AS st
+	WHERE st.ProizvodID = pro.IDProizvod
+) < 5
+
+--Vratite sve proizvode koji nikad nisu prodani:
+	--Pomoću IN ili NOT IN
+SELECT *
+FROM Proizvod AS pro
+WHERE pro.IDProizvod NOT IN
+(
+	SELECT st.ProizvodID
+	FROM Stavka AS st
+)
+ORDER BY pro.Naziv
+
+	--Pomoću EXISTS ili NOT EXISTS
+SELECT *
+FROM Proizvod AS pro
+WHERE NOT EXISTS
+(
+	SELECT *
+	FROM Stavka AS st
+	WHERE st.ProizvodID = pro.IDProizvod
+)
+ORDER BY pro.Naziv
+
+	--Pomoću spajanja
+SELECT pro.*
+FROM Proizvod AS pro
+LEFT JOIN Stavka AS st ON st.ProizvodID = pro.IDProizvod
+WHERE st.ProizvodID IS NULL
+ORDER BY pro.Naziv
+
+--Vratite količinu zarađenog novca za svaku boju proizvoda.
+SELECT Podaci.Boja, SUM(Podaci.UkupnaCijena) AS ZaradaPoBoji
+FROM
+(
+	SELECT pro.Boja, st.UkupnaCijena
+	FROM Proizvod AS pro, Stavka AS st
+	WHERE pro.IDProizvod = st.ProizvodID
+) AS Podaci
+GROUP BY Podaci.Boja
+
+--Vratite količinu zarađenog novca za svaku boju proizvoda, ali samo za one boje koje su zaradile više od 20.000.000.
+SELECT Podaci.Boja, SUM(Podaci.UkupnaCijena) AS ZaradaPoBoji
+FROM
+(
+	SELECT pro.Boja, st.UkupnaCijena
+	FROM Proizvod AS pro, Stavka AS st
+	WHERE pro.IDProizvod = st.ProizvodID
+) AS Podaci
+GROUP BY Podaci.Boja
+HAVING SUM(Podaci.UkupnaCijena) > 20000000
+
+--Vratiti sve proizvode koji imaju dodijeljenu potkategoriju i koji su prodani u količini većoj od 5000. Uz svaki proizvod vratiti prodanu količinu i naziv kategorije.
+SELECT pro.*,
+(
+	SELECT SUM(st.Kolicina)
+	FROM Stavka AS st
+	WHERE st.ProizvodID = pro.IDProizvod
+) AS ProdanaKolicina, kat.Naziv
+FROM Proizvod AS pro
+INNER JOIN Potkategorija AS pkat ON pkat.IDPotkategorija = pro.PotkategorijaID
+INNER JOIN Kategorija AS kat ON kat.IDKategorija = pkat.KategorijaID
+WHERE
+(
+	SELECT SUM(st.Kolicina)
+	FROM Stavka AS st
+	WHERE st.ProizvodID = pro.IDProizvod
+) > 5000 AND
+EXISTS
+(
+	SELECT *
+	FROM Potkategorija AS pkat
+	WHERE pkat.IDPotkategorija = pro.PotkategorijaID
+)
